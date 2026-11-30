@@ -48,6 +48,8 @@ details.row>summary:hover{background:var(--gr);border-radius:10px}h2 .i,h3 .i{ma
 .pi{margin-bottom:16px}.pi:last-child{margin-bottom:0}.pv a{margin:6px 0 0}
 .sbox{position:relative}.sbox .i{position:absolute;left:12px;top:15px;color:var(--mut)}.sbox input{padding-left:38px}
 .card,details.row{box-shadow:var(--sh)}
+select{width:100%;font:inherit;padding:10px;margin:4px 0 12px;border:1px solid var(--bd);border-radius:8px;background:var(--bg);color:var(--tx)}
+td.wrap{white-space:normal;min-width:160px;max-width:320px;overflow-wrap:anywhere}progress{display:block}[hidden]{display:none!important}
 </style></head><body>
 <header><div class="l"><button id="th" aria-label="Switch light or dark mode" title="Switch light or dark mode"></button><span class="brand"><i id="lg"></i> Lumen</span></div><span id="who"></span></header>
 <main id="app"></main><nav id="nav"></nav><div id="toast"></div>
@@ -81,6 +83,11 @@ const IC={"film":'<rect x="2" y="2" width="20" height="20" rx="2.18"/><path d="M
 "folder":'<path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>',
 "clock":'<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
 "external-link":'<path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6M15 3h6v6M10 14L21 3"/>',
+"check-square":'<path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>',
+"award":'<circle cx="12" cy="8" r="7"/><path d="M8.21 13.89L7 23l5-3 5 3-1.21-9.12"/>',
+"paperclip":'<path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/>',
+"copy":'<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
+"check":'<path d="M20 6L9 17l-5-5"/>',
 "inbox":'<path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11L2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/>'};
 const ic=(n,s=18)=>`<svg class="i" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${IC[n]}</svg>`;
 const sz=n=>n>=1e6?(n/1e6).toFixed(1)+" MB":Math.max(1,Math.round(n/1e3))+" KB";
@@ -91,10 +98,56 @@ async function api(p,o={}){
  const r=await fetch("/api/"+p,o),d=await r.json().catch(()=>({}));
  if(!r.ok)throw new Error(d.error||"Something went wrong");return d}
 const ext=n=>n.split(".").pop();
+const MODES=[["none","Nothing (view / download only)"],["turnin","Student can turn in (attach files and/or submit as is)"],["quiz","Google Forms quiz (score comes back automatically)"]];
+const modeSel=(v,u)=>`<label>Student response</label><select name="mode" onchange="this.form.querySelector('[data-quiz]').hidden=this.value!='quiz'">${MODES.map(([k,t])=>`<option value="${k}"${k==v?" selected":""}>${t}</option>`).join("")}</select><div data-quiz${v=="quiz"?"":" hidden"}><label>Google Form link</label><input name="quiz_url" placeholder="https://forms.gle/…" value="${esc(u||"")}"></div>`;
+const pct=s=>s.max_score>0?Math.round(s.score/s.max_score*100):0;
+const quizScript=m=>`// Paste into the form's Apps Script, then add an "On form submit" trigger for onSubmit.
+const ENDPOINT = "${location.origin}/api/quiz-webhook";
+const MATERIAL_ID = ${m.id};
+const TOKEN = "${m.quiz_token}";
+
+function onSubmit(e) {
+  const r = e.response, T = FormApp.ItemType;
+  let score = 0, max = 0;
+  r.getGradableItemResponses().forEach(g => score += g.getScore() || 0);
+  e.source.getItems().forEach(it => max += points(it, T));
+  const res = UrlFetchApp.fetch(ENDPOINT, {
+    method: "post", contentType: "application/json", muteHttpExceptions: true,
+    payload: JSON.stringify({material_id: MATERIAL_ID, token: TOKEN, email: r.getRespondentEmail(), score: score, max_score: max})
+  });
+  console.log(res.getResponseCode() + " " + res.getContentText());
+}
+
+function points(it, T) {
+  const t = it.getType();
+  try {
+    if (t == T.MULTIPLE_CHOICE) return it.asMultipleChoiceItem().getPoints();
+    if (t == T.CHECKBOX) return it.asCheckboxItem().getPoints();
+    if (t == T.LIST) return it.asListItem().getPoints();
+    if (t == T.TEXT) return it.asTextItem().getPoints();
+    if (t == T.PARAGRAPH_TEXT) return it.asParagraphTextItem().getPoints();
+  } catch (err) {}
+  return 0;
+}`;
+const qsetup=m=>`<details class="row" style="margin-top:12px"><summary><span class="t">${ic("award",20)}<span>Connect this quiz to Google Forms</span></span><span class="arr">${ic("chevron-right",20)}</span></summary><div class="body"><ol style="padding-left:20px;margin:4px 0 10px"><li>In Google Forms: Settings → turn on <b>Make this a quiz</b>, and under Responses turn on <b>Collect email addresses</b>. Students must use the same email as their Lumen account.</li><li>In the form editor open ⋮ → <b>Apps Script</b>, replace the sample code with the script below, and save.</li><li>Click the clock icon (Triggers) → <b>Add Trigger</b>: function <b>onSubmit</b>, event source <b>From form</b>, event type <b>On form submit</b>. Approve the permissions.</li><li>Settings → Presentation → <b>Confirmation message</b>: add a link back to ${esc(location.origin)} so students return here and see their score.</li><li>Submit the form once yourself to test, then delete the test row in the Scores tab.</li></ol><textarea id="qs${m.id}" rows="9" readonly onclick="this.select()" style="font:12px/1.4 ui-monospace,monospace">${esc(quizScript(m))}</textarea><button type="button" class="p" onclick="copyQ(${m.id})">${ic("copy",16)} Copy script</button></div></details>`;
+function copyQ(id){const t=$("#qs"+id);t.select();(navigator.clipboard?navigator.clipboard.writeText(t.value):Promise.reject()).then(()=>toast("Copied"),()=>{document.execCommand("copy");toast("Copied")})}
+function spanel(m){const k=m.mine||{},s=k.submission,sc=k.score;
+ if(m.mode=="turnin")return `<hr><h3>${ic("check-square",18)} Your turn-in</h3>`+(s?`<div class="meta"><span class="chip">${ic("check",14)} Turned in ${fmt(s.at)}</span></div>`+(s.note?`<p>${esc(s.note)}</p>`:"")+s.files.map(f=>`<div class="item"><a class="btn" href="/submission-files/${f.id}">${ic("paperclip")}<span>${esc(f.filename)} (${sz(f.size)})</span></a></div>`).join(""):`<div class="meta"><span class="chip">${ic("clock",14)} Not turned in yet</span></div>`)+`<form onsubmit="return turnin(event,${m.id})" style="margin-top:10px"><label>${s?"Replace your turn-in. Files (optional)":"Attach files (optional, any type)"}</label><input type="file" name="files" multiple><label>Note (optional)</label><textarea name="note" rows="2"></textarea><progress max="100" value="0" hidden style="width:100%;margin-bottom:8px"></progress><button class="p">${ic("upload",16)} ${s?"Resubmit":"Turn in"}</button>${s?`<p class="d" style="font-size:13px;color:var(--mut)">Resubmitting replaces your previous turn-in.</p>`:`<p class="d" style="font-size:13px;color:var(--mut)">You can attach files, add a note, or just turn in as is.</p>`}</form>`;
+ return `<hr><h3>${ic("award",18)} Quiz</h3><a class="btn" href="${esc(m.quiz_url)}" target="_blank" rel="noopener noreferrer">${ic("external-link")}<span>Open quiz in Google Forms</span></a><div class="meta" style="align-items:center"><span class="chip">${ic("award",14)} ${sc?`Score: ${Number(sc.score)}/${Number(sc.max_score)} (${pct(sc)}%)`:"No score yet"}</span><button class="out" style="margin-left:0" onclick="refreshMine(${m.id})">Refresh score</button></div><p class="d" style="font-size:13px;color:var(--mut)">Use the same email as your account. After you submit the form, come back here and tap Refresh score.</p>`}
+async function refreshMine(id){try{const m=M.find(x=>x.id==id);m.mine=await api(`materials/${id}/mine`);$("#sp"+id).innerHTML=spanel(m)}catch(x){toast(x.message)}}
+function turnin(e,id){e.preventDefault();const f=e.target,b=f.querySelector("button.p"),bar=f.querySelector("progress"),lab=b.innerHTML,x=new XMLHttpRequest();
+ const fail=m=>{toast(m);b.disabled=false;b.innerHTML=lab;bar.hidden=true};
+ x.open("POST",`/api/materials/${id}/submit`);
+ x.upload.onprogress=v=>{if(v.lengthComputable){bar.hidden=false;bar.value=v.loaded/v.total*100;b.textContent=`Uploading ${Math.round(bar.value)}%`}};
+ x.onload=()=>{let d={};try{d=JSON.parse(x.responseText)}catch{}x.status<300?(toast("Turned in"),refreshMine(id)):fail(d.error||"Turn-in failed")};
+ x.onerror=()=>fail("Turn-in failed. Check your connection.");
+ b.disabled=true;x.send(new FormData(f));return false}
 function mRow(m){const adm=me.role=="admin",it=m.items,f=it[0];
  let b=`<p>${esc(m.description)}</p><div class="pv" id="pv${m.id}"></div>`+it.map(i=>`<div class="item">`+(i.kind=="link"?`<a class="btn" href="${esc(i.url)}" target="_blank" rel="noopener noreferrer">${ic("link")}<span>${esc(i.filename)}</span></a>`:`<a class="btn" href="/files/${i.id}?dl=1">${ic("download")}<span>${esc(i.filename)} (${sz(i.size)})</span></a>`)+(adm?`<button class="del" title="Remove" aria-label="Remove" onclick="del('attachments',${i.id})">${ic("x",16)}</button>`:"")+`</div>`).join("");
- if(adm)b+=`<div class="meta"><span class="chip">${ic("eye",14)} ${m.opened} opened</span><span class="chip">${ic("download",14)} ${m.downloads} downloaded</span></div><hr><form onsubmit="return edit(event,${m.id})"><label>Title</label><input name="title" value="${esc(m.title)}" required><label>Category</label><input name="category" value="${esc(m.category)}"><label>Description</label><textarea name="description" rows="2">${esc(m.description)}</textarea><label>Add files</label><input type="file" name="files" multiple><label>Add links (one per line)</label><textarea name="links" rows="2"></textarea><button class="p">Save changes</button></form><p style="margin-top:12px"><button class="del" onclick="del('materials',${m.id})">${ic("trash-2",16)} Delete material</button></p>`;
- return `<details class="row" ontoggle="opened(this,${m.id})"><summary><span class="t">${ic(KI[f?f.kind:""]||"book",20)}<span>${esc(m.title)}</span></span><span class="d">${it.length>1?it.length+" items":f?(f.kind=="link"?"link":esc(ext(f.filename))):""}</span><span class="arr">${ic("chevron-right",20)}</span></summary><div class="body">${b}</div></details>`}
+ if(!adm&&m.mode!="none")b+=`<div id="sp${m.id}">${spanel(m)}</div>`;
+ if(adm)b+=`<div class="meta"><span class="chip">${ic("eye",14)} ${m.opened} opened</span><span class="chip">${ic("download",14)} ${m.downloads} downloaded</span>${m.mode=="turnin"?`<span class="chip">${ic("check-square",14)} ${m.submitted} turned in</span>`:m.mode=="quiz"?`<span class="chip">${ic("award",14)} ${m.scored} scores</span>`:""}</div><hr><form onsubmit="return edit(event,${m.id})"><label>Title</label><input name="title" value="${esc(m.title)}" required><label>Category</label><input name="category" value="${esc(m.category)}"><label>Description</label><textarea name="description" rows="2">${esc(m.description)}</textarea><label>Add files</label><input type="file" name="files" multiple><label>Add links (one per line)</label><textarea name="links" rows="2"></textarea>${modeSel(m.mode,m.quiz_url)}<button class="p">Save changes</button></form>${m.mode=="quiz"&&m.quiz_token?qsetup(m):""}<p style="margin-top:12px"><button class="del" onclick="del('materials',${m.id})">${ic("trash-2",16)} Delete material</button></p>`;
+ const lab=[it.length>1?it.length+" items":f?(f.kind=="link"?"link":esc(ext(f.filename))):"",m.mode=="turnin"?"turn-in":m.mode=="quiz"?"quiz":""].filter(Boolean).join(" · ");
+ return `<details class="row" ontoggle="opened(this,${m.id})"><summary><span class="t">${ic(f?KI[f.kind]||"book":m.mode=="none"?"book":m.mode=="quiz"?"award":"check-square",20)}<span>${esc(m.title)}</span></span><span class="d">${lab}</span><span class="arr">${ic("chevron-right",20)}</span></summary><div class="body">${b}</div></details>`}
 function opened(d,id){const p=$("#pv"+id);
  if(!d.open){p.innerHTML="";delete p.dataset.on;return}
  if(p.dataset.on)return;p.dataset.on=1;
@@ -112,18 +165,22 @@ function upload(e){e.preventDefault();const f=e.target,b=f.querySelector("button
  x.onerror=()=>fail("Upload failed. Check your connection.");
  b.disabled=true;x.send(new FormData(f));return false}
 async function edit(e,id){e.preventDefault();try{await api("materials/"+id,{method:"PATCH",body:new FormData(e.target)});toast("Saved");show()}catch(x){toast(x.message)}return false}
-async function del(kind,id){if(!confirm({users:"Delete this student and their activity history?",attachments:"Remove this file or link from the material?"}[kind]||"Delete this material? It is removed for all students and can't be undone."))return;
+async function del(kind,id){if(!confirm({users:"Delete this student and their activity history?",attachments:"Remove this file or link from the material?",submissions:"Remove this turn-in? The student will be able to submit again.",scores:"Delete this quiz score?"}[kind]||"Delete this material? It is removed for all students and can't be undone."))return;
  try{await api(`${kind}/${id}`,{method:"DELETE"});toast("Deleted")}catch(x){toast(x.message)}show()}
 function authView(reg){$("#app").innerHTML=`<div class="auth card"><h2>${ic("logo",24)} ${reg?"Create student account":"Log in"}</h2><form onsubmit="return auth(event,${reg})">${reg?'<label>Full name</label><input name="name" required>':''}<label>Email</label><input name="email" type="email" required><label>Password</label><input name="password" type="password" minlength="6" required><button class="p">${reg?"Register":"Log in"}</button></form><p><a href="#" onclick="authView(${!reg});return false">${reg?"Already registered? Log in":"New student? Register"}</a></p></div>`}
 async function auth(e,reg){e.preventDefault();try{me=await api(reg?"register":"login",{method:"POST",body:Object.fromEntries(new FormData(e.target))});tab="m";show()}catch(x){toast(x.message)}return false}
 async function show(){
  $("#who").innerHTML=`${ic(me.role=="admin"?"shield":"user")} <span class="nm">${esc(me.name)}</span><button class="out" onclick="out()">${ic("log-out",16)} Log out</button>`;
  const adm=me.role=="admin",el=$("#app");
- $("#nav").innerHTML=adm?[["m","book","Materials"],["u","users","Students"]].map(([k,i,t])=>`<button class="${tab==k?"on":""}" onclick="tab='${k}';show()"><b>${ic(i,22)}</b>${t}</button>`).join(""):"";
+ $("#nav").innerHTML=adm?[["m","book","Materials"],["s","check-square","Submissions"],["z","award","Scores"],["u","users","Students"]].map(([k,i,t])=>`<button class="${tab==k?"on":""}" onclick="tab='${k}';show()"><b>${ic(i,22)}</b>${t}</button>`).join(""):"";
+ if(adm&&tab=="s"){const d=await api("admin/submissions");
+  el.innerHTML=`<h2>${ic("check-square",20)} Submissions</h2>`+(d.map(m=>`<details class="row"><summary><span class="t">${ic("check-square",20)}<span>${esc(m.title)}</span></span><span class="d">${m.submissions.length}/${m.total} turned in</span><span class="arr">${ic("chevron-right",20)}</span></summary><div class="body">${m.submissions.length?`<div class="scroll"><table><tr><th>Student<th>Turned in<th>Note<th>Files<th></tr>${m.submissions.map(s=>`<tr><td>${esc(s.name)}<br><span class="d" style="font-size:12px;color:var(--mut)">${esc(s.email)}</span><td>${fmt(s.at)}<td class="wrap">${esc(s.note)||"—"}<td>${s.files.map(f=>`<a href="/submission-files/${f.id}">${esc(f.filename)}</a> (${sz(f.size)})`).join("<br>")||"Submitted as is"}<td><button class="del" title="Remove turn-in" aria-label="Remove turn-in" onclick="del('submissions',${s.id})">${ic("trash-2",16)}</button>`).join("")}</table></div>`:"<p>No turn-ins yet.</p>"}${m.missing.length?`<p><b>Not yet turned in:</b> ${m.missing.map(esc).join(", ")}</p>`:""}</div></details>`).join("")||`<p>${ic("inbox")} No materials accept turn-ins yet. Choose “Student can turn in” when you upload or edit a material.</p>`);return}
+ if(adm&&tab=="z"){const d=await api("admin/scores");
+  el.innerHTML=`<h2>${ic("award",20)} Quiz scores</h2><div class="card scroll">${d.length?`<table><tr><th>Student<th>Quiz<th>Score<th>%<th>Submitted<th></tr>${d.map(s=>`<tr><td>${s.name?esc(s.name):esc(s.email)+" (no account)"}<td>${esc(s.title)}<td>${Number(s.score)}/${Number(s.max_score)}<td>${pct(s)}%<td>${fmt(s.at)}<td><button class="del" title="Delete score" aria-label="Delete score" onclick="del('scores',${s.id})">${ic("trash-2",16)}</button>`).join("")}</table>`:"No scores yet. Set a material to “Google Forms quiz” and connect the form."}</div>`;return}
  if(adm&&tab=="u"){const d=await api("admin/students");
   el.innerHTML=`<h2>${ic("users",20)} Students</h2><div class="card scroll"><table><tr><th>Name<th>Email<th>Last login<th>Logins<th>Activity<th></tr>${d.students.map(s=>`<tr><td>${esc(s.name)}<td>${esc(s.email)}<td>${fmt(s.last_login)}<td>${s.logins}<td>${s.activity}<td><button class="del" title="Delete student" aria-label="Delete student" onclick="del('users',${s.id})">${ic("trash-2",16)}</button>`).join("")}</table></div><h3>${ic("clock")} Recent logins</h3><div class="card">${d.logins.map(l=>`<div>${esc(l.name)}: ${fmt(l.at)}</div>`).join("")||"No logins yet."}</div>`;return}
  M=await api("materials");const cats=[...new Set(M.map(m=>m.category))];
- el.innerHTML=(adm?`<details class="row"><summary><span class="t">${ic("upload",20)}<span>Upload material</span></span><span class="arr">${ic("chevron-right",20)}</span></summary><div class="body"><form onsubmit="return upload(event)"><label>Files (video, PPT, PDF, image, audio…)</label><input type="file" name="files" multiple><label>Title</label><input name="title" placeholder="Defaults to the file name"><label>Category</label><input name="category" list="cats" placeholder="e.g. Week 1"><datalist id="cats">${cats.map(c=>`<option value="${esc(c)}">`).join("")}</datalist><label>Description</label><textarea name="description" rows="2"></textarea><label>Links (one per line, or Label | https://…)</label><textarea name="links" rows="2" placeholder="Quiz | https://example.com/quiz"></textarea><progress max="100" value="0" hidden style="width:100%;margin-bottom:8px"></progress><button class="p">Upload</button></form></div></details>`:"")+`<div class="sbox">${ic("search")}<input type="search" placeholder="Search materials" aria-label="Search materials" value="${esc(S)}" oninput="S=this.value;list()"></div><div id="list"></div>`;
+ el.innerHTML=(adm?`<details class="row"><summary><span class="t">${ic("upload",20)}<span>Upload material</span></span><span class="arr">${ic("chevron-right",20)}</span></summary><div class="body"><form onsubmit="return upload(event)"><label>Files (video, PPT, PDF, image, audio…)</label><input type="file" name="files" multiple><label>Title</label><input name="title" placeholder="Defaults to the file name"><label>Category</label><input name="category" list="cats" placeholder="e.g. Week 1"><datalist id="cats">${cats.map(c=>`<option value="${esc(c)}">`).join("")}</datalist><label>Description</label><textarea name="description" rows="2"></textarea><label>Links (one per line, or Label | https://…)</label><textarea name="links" rows="2" placeholder="Quiz | https://example.com/quiz"></textarea>${modeSel("none")}<progress max="100" value="0" hidden style="width:100%;margin-bottom:8px"></progress><button class="p">Upload</button></form></div></details>`:"")+`<div class="sbox">${ic("search")}<input type="search" placeholder="Search materials" aria-label="Search materials" value="${esc(S)}" oninput="S=this.value;list()"></div><div id="list"></div>`;
  list()}
 async function out(){await api("logout",{method:"POST"});me=null;boot()}
 async function boot(){try{me=await api("me");tab="m";show()}catch{$("#who").innerHTML="";$("#nav").innerHTML="";authView(false)}}
