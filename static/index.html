@@ -1,8 +1,8 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1"><title>LMS</title>
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>Lumen LMS</title><script>try{document.documentElement.dataset.theme=localStorage.t||(matchMedia("(prefers-color-scheme:dark)").matches?"dark":"light")}catch{}</script>
 <style>
-:root{--bg:#eef2f4;--card:#fff;--tx:#13232b;--mut:#5d6f78;--pri:#0f766e;--bd:#d6dee2;--ok:#15803d;--bad:#b91c1c}
-@media(prefers-color-scheme:dark){:root{--bg:#0e171b;--card:#162329;--tx:#e6eef1;--mut:#93a7b0;--pri:#2dd4bf;--bd:#27383f;--ok:#4ade80;--bad:#f87171}}
+:root,[data-theme=light]{color-scheme:light;--bg:#f2f6f8;--card:#fff;--tx:#12222b;--mut:#587079;--pri:#0b7a72;--bd:#d5e0e5;--ok:#15803d;--bad:#b91c1c;--acc:#d97706}
+[data-theme=dark]{color-scheme:dark;--bg:#0a121a;--card:#121d28;--tx:#e6eef3;--mut:#8ea4b0;--pri:#2dd4bf;--bd:#223341;--ok:#4ade80;--bad:#f87171;--acc:#fbbf24}
 *{box-sizing:border-box}body{margin:0;font:15px/1.5 system-ui,-apple-system,Segoe UI,sans-serif;background:var(--bg);color:var(--tx)}
 header{display:flex;align-items:center;justify-content:space-between;padding:10px 16px;background:var(--card);border-bottom:1px solid var(--bd);position:sticky;top:0;z-index:5}
 main{max-width:860px;margin:0 auto;padding:16px 16px 100px}
@@ -30,14 +30,22 @@ hr{border:0;border-top:1px solid var(--bd);margin:14px 0}
 .scroll{overflow-x:auto}table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:8px;text-align:left;border-bottom:1px solid var(--bd);white-space:nowrap}
 #toast{position:fixed;top:12px;left:50%;transform:translateX(-50%);background:var(--tx);color:var(--bg);padding:8px 16px;border-radius:8px;display:none;z-index:9}
 .auth{max-width:380px;margin:7vh auto}a{color:var(--pri)}.btn{color:var(--bg)}
+.l{display:flex;align-items:center;gap:10px}.brand{font-weight:700;font-size:18px}.brand i{color:var(--acc);font-style:normal}
+#th{font-size:18px;width:36px;height:36px;border-radius:50%;border:1px solid var(--bd);background:var(--bg);cursor:pointer;padding:0}
+.item{display:flex;gap:6px;margin:6px 0;align-items:center}.item .btn{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.item .del{padding:10px}
+body{overflow-x:hidden}.body{min-width:0}.pv{max-width:100%}
+.pv video{width:100%;max-height:60vh;aspect-ratio:16/9;object-fit:contain}.pv img{max-width:100%;max-height:60vh;object-fit:contain;display:block;margin:auto}
+.pv iframe{width:100%;height:60vh;max-height:620px}.pv a{display:inline-block;margin:2px 0 8px;font-size:14px}
+@media(max-width:719px){main{padding:12px 10px 90px}.pv video{max-height:36vh}.pv iframe{height:50vh}.pv img{max-height:40vh}}
+@media(max-width:480px){.nm{display:none}}
 </style></head><body>
-<header><b>🎓 LMS</b><span id="who"></span></header>
+<header><div class="l"><button id="th" aria-label="Switch light or dark mode" title="Switch light or dark mode"></button><span class="brand"><i>✦</i> Lumen</span></div><span id="who"></span></header>
 <main id="app"></main><nav id="nav"></nav><div id="toast"></div>
 <script>
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const fmt=d=>d?new Date(d).toLocaleString([],{dateStyle:"medium",timeStyle:"short"}):"—";
-const KI={video:"🎬",image:"🖼️",audio:"🎧",pdf:"📕",file:"📊"};
+const KI={video:"🎬",image:"🖼️",audio:"🎧",pdf:"📕",file:"📎",link:"🔗"};
 const sz=n=>n>=1e6?(n/1e6).toFixed(1)+" MB":Math.max(1,Math.round(n/1e3))+" KB";
 let me=null,tab="m",M=[],S="";
 function toast(m){const t=$("#toast");t.textContent=m;t.style.display="block";setTimeout(()=>t.style.display="none",3200)}
@@ -45,15 +53,18 @@ async function api(p,o={}){
  if(o.body&&!(o.body instanceof FormData)){o.headers={"Content-Type":"application/json"};o.body=JSON.stringify(o.body)}
  const r=await fetch("/api/"+p,o),d=await r.json().catch(()=>({}));
  if(!r.ok)throw new Error(d.error||"Something went wrong");return d}
-function mRow(m){const adm=me.role=="admin";
- let b=`<p>${esc(m.description)}</p><div class="pv" id="pv${m.id}"></div><div class="meta"><span class="chip">${sz(m.size)}</span><span class="chip">${fmt(m.created)}</span>${adm?`<span class="chip">👁 ${m.opened} opened</span><span class="chip">⬇️ ${m.downloads} downloaded</span>`:""}</div><a class="btn" href="/files/${m.id}?dl=1">⬇️ Download</a>`;
- if(adm)b+=`<hr><form onsubmit="return edit(event,${m.id})"><label>Title</label><input name="title" value="${esc(m.title)}" required><label>Category</label><input name="category" value="${esc(m.category)}"><label>Description</label><textarea name="description" rows="2">${esc(m.description)}</textarea><button class="p">Save changes</button></form><p style="margin-top:12px"><button class="del" onclick="del('materials',${m.id})">🗑️ Delete material</button></p>`;
- return `<details class="row" ontoggle="opened(this,${m.id})"><summary><span class="t">${KI[m.kind]} ${esc(m.title)}</span><span class="d">${esc(m.filename.split(".").pop())}</span><span class="arr">›</span></summary><div class="body">${b}</div></details>`}
-function opened(d,id){const p=$("#pv"+id);if(!d.open||p.dataset.on)return;p.dataset.on=1;
- const m=M.find(x=>x.id==id),u="/files/"+id;
- p.innerHTML=m.kind=="video"?`<video src="${u}" controls playsinline preload="metadata"></video>`:m.kind=="image"?`<img src="${u}" alt="${esc(m.title)}">`:m.kind=="audio"?`<audio src="${u}" controls></audio>`:m.kind=="pdf"?`<iframe src="${u}" title="${esc(m.title)}"></iframe>`:`<p>📊 This file type can't be previewed here. Use Download to open it.</p>`;
+const ext=n=>n.split(".").pop();
+function mRow(m){const adm=me.role=="admin",it=m.items,f=it[0];
+ let b=`<p>${esc(m.description)}</p><div class="pv" id="pv${m.id}"></div>`+it.map(i=>`<div class="item">`+(i.kind=="link"?`<a class="btn" href="${esc(i.url)}" target="_blank" rel="noopener noreferrer">🔗 ${esc(i.filename)}</a>`:`<a class="btn" href="/files/${i.id}?dl=1">⬇️ ${esc(i.filename)} (${sz(i.size)})</a>`)+(adm?`<button class="del" title="Remove" onclick="del('attachments',${i.id})">✖</button>`:"")+`</div>`).join("");
+ if(adm)b+=`<div class="meta"><span class="chip">👁 ${m.opened} opened</span><span class="chip">⬇️ ${m.downloads} downloaded</span></div><hr><form onsubmit="return edit(event,${m.id})"><label>Title</label><input name="title" value="${esc(m.title)}" required><label>Category</label><input name="category" value="${esc(m.category)}"><label>Description</label><textarea name="description" rows="2">${esc(m.description)}</textarea><label>➕ Add files</label><input type="file" name="files" multiple><label>🔗 Add links (one per line)</label><textarea name="links" rows="2"></textarea><button class="p">Save changes</button></form><p style="margin-top:12px"><button class="del" onclick="del('materials',${m.id})">🗑️ Delete material</button></p>`;
+ return `<details class="row" ontoggle="opened(this,${m.id})"><summary><span class="t">${KI[f?f.kind:""]||"📚"} ${esc(m.title)}</span><span class="d">${it.length>1?it.length+" items":f?(f.kind=="link"?"link":esc(ext(f.filename))):""}</span><span class="arr">›</span></summary><div class="body">${b}</div></details>`}
+function opened(d,id){const p=$("#pv"+id);
+ if(!d.open){p.innerHTML="";delete p.dataset.on;return}
+ if(p.dataset.on)return;p.dataset.on=1;
+ const m=M.find(x=>x.id==id);
+ p.innerHTML=m.items.map(i=>{const u="/files/"+i.id;return i.kind=="video"?`<video src="${u}" controls playsinline preload="metadata"></video>`:i.kind=="image"?`<img src="${u}" alt="">`:i.kind=="audio"?`<audio src="${u}" controls></audio>`:i.kind=="pdf"?`<iframe src="${u}" title="${esc(i.filename)}"></iframe><a href="${u}" target="_blank" rel="noopener">↗ Open full screen</a>`:""}).join("");
  if(me.role=="student")api(`materials/${id}/view`,{method:"POST"}).catch(()=>{})}
-function list(){const s=S.toLowerCase(),v=M.filter(m=>(m.title+m.category+m.filename).toLowerCase().includes(s));let c=null,h="";
+function list(){const s=S.toLowerCase(),v=M.filter(m=>(m.title+m.category+m.items.map(i=>i.filename).join(" ")).toLowerCase().includes(s));let c=null,h="";
  v.forEach(m=>{if(m.category!==c){c=m.category;h+=`<h3 class="cat">📁 ${esc(c)}</h3>`}h+=mRow(m)});
  $("#list").innerHTML=h||`<p>${M.length?"No matches.":me.role=="admin"?"Nothing uploaded yet. Add your first material above.":"📭 No materials yet. New uploads will appear here."}</p>`}
 function upload(e){e.preventDefault();const f=e.target,b=f.querySelector("button.p"),bar=f.querySelector("progress"),x=new XMLHttpRequest();
@@ -63,21 +74,24 @@ function upload(e){e.preventDefault();const f=e.target,b=f.querySelector("button
  x.onload=()=>{let d={};try{d=JSON.parse(x.responseText)}catch{}x.status<300?(toast("Uploaded ✅"),show()):fail(d.error||"Upload failed")};
  x.onerror=()=>fail("Upload failed. Check your connection.");
  b.disabled=true;x.send(new FormData(f));return false}
-async function edit(e,id){e.preventDefault();try{await api("materials/"+id,{method:"PATCH",body:Object.fromEntries(new FormData(e.target))});toast("Saved ✅");show()}catch(x){toast(x.message)}return false}
-async function del(kind,id){if(!confirm(kind=="users"?"Delete this student and their activity history?":"Delete this material? It is removed for all students and can't be undone."))return;
+async function edit(e,id){e.preventDefault();try{await api("materials/"+id,{method:"PATCH",body:new FormData(e.target)});toast("Saved ✅");show()}catch(x){toast(x.message)}return false}
+async function del(kind,id){if(!confirm({users:"Delete this student and their activity history?",attachments:"Remove this file or link from the material?"}[kind]||"Delete this material? It is removed for all students and can't be undone."))return;
  try{await api(`${kind}/${id}`,{method:"DELETE"});toast("Deleted 🗑️")}catch(x){toast(x.message)}show()}
-function authView(reg){$("#app").innerHTML=`<div class="auth card"><h2>🎓 ${reg?"Create student account":"Log in"}</h2><form onsubmit="return auth(event,${reg})">${reg?'<label>Full name</label><input name="name" required>':''}<label>Email</label><input name="email" type="email" required><label>Password</label><input name="password" type="password" minlength="6" required><button class="p">${reg?"Register":"Log in"}</button></form><p><a href="#" onclick="authView(${!reg});return false">${reg?"Already registered? Log in":"New student? Register"}</a></p></div>`}
+function authView(reg){$("#app").innerHTML=`<div class="auth card"><h2>✦ ${reg?"Create student account":"Log in"}</h2><form onsubmit="return auth(event,${reg})">${reg?'<label>Full name</label><input name="name" required>':''}<label>Email</label><input name="email" type="email" required><label>Password</label><input name="password" type="password" minlength="6" required><button class="p">${reg?"Register":"Log in"}</button></form><p><a href="#" onclick="authView(${!reg});return false">${reg?"Already registered? Log in":"New student? Register"}</a></p></div>`}
 async function auth(e,reg){e.preventDefault();try{me=await api(reg?"register":"login",{method:"POST",body:Object.fromEntries(new FormData(e.target))});tab="m";show()}catch(x){toast(x.message)}return false}
 async function show(){
- $("#who").innerHTML=`${me.role=="admin"?"🛡️":"👤"} ${esc(me.name)}<button class="out" onclick="out()">🚪 Log out</button>`;
+ $("#who").innerHTML=`${me.role=="admin"?"🛡️":"👤"} <span class="nm">${esc(me.name)}</span><button class="out" onclick="out()">🚪 Log out</button>`;
  const adm=me.role=="admin",el=$("#app");
  $("#nav").innerHTML=adm?[["m","📚","Materials"],["u","👥","Students"]].map(([k,i,t])=>`<button class="${tab==k?"on":""}" onclick="tab='${k}';show()"><b>${i}</b>${t}</button>`).join(""):"";
  if(adm&&tab=="u"){const d=await api("admin/students");
   el.innerHTML=`<h2>👥 Students</h2><div class="card scroll"><table><tr><th>Name<th>Email<th>Last login<th>Logins<th>Activity<th></tr>${d.students.map(s=>`<tr><td>${esc(s.name)}<td>${esc(s.email)}<td>${fmt(s.last_login)}<td>${s.logins}<td>${s.activity}<td><button class="del" onclick="del('users',${s.id})">🗑️</button>`).join("")}</table></div><h3>🕘 Recent logins</h3><div class="card">${d.logins.map(l=>`<div>${esc(l.name)}: ${fmt(l.at)}</div>`).join("")||"No logins yet."}</div>`;return}
  M=await api("materials");const cats=[...new Set(M.map(m=>m.category))];
- el.innerHTML=(adm?`<details class="row"><summary><span class="t">⬆️ Upload material</span><span class="arr">›</span></summary><div class="body"><form onsubmit="return upload(event)"><label>File (video, PPT, PDF, image, audio…)</label><input type="file" name="file" required><label>Title</label><input name="title" placeholder="Defaults to the file name"><label>Category</label><input name="category" list="cats" placeholder="e.g. Week 1"><datalist id="cats">${cats.map(c=>`<option value="${esc(c)}">`).join("")}</datalist><label>Description</label><textarea name="description" rows="2"></textarea><progress max="100" value="0" hidden style="width:100%;margin-bottom:8px"></progress><button class="p">Upload</button></form></div></details>`:"")+`<input type="search" placeholder="🔍 Search materials" value="${esc(S)}" oninput="S=this.value;list()"><div id="list"></div>`;
+ el.innerHTML=(adm?`<details class="row"><summary><span class="t">⬆️ Upload material</span><span class="arr">›</span></summary><div class="body"><form onsubmit="return upload(event)"><label>Files (video, PPT, PDF, image, audio…)</label><input type="file" name="files" multiple><label>Title</label><input name="title" placeholder="Defaults to the file name"><label>Category</label><input name="category" list="cats" placeholder="e.g. Week 1"><datalist id="cats">${cats.map(c=>`<option value="${esc(c)}">`).join("")}</datalist><label>Description</label><textarea name="description" rows="2"></textarea><label>🔗 Links (one per line, or Label | https://…)</label><textarea name="links" rows="2" placeholder="Quiz | https://example.com/quiz"></textarea><progress max="100" value="0" hidden style="width:100%;margin-bottom:8px"></progress><button class="p">Upload</button></form></div></details>`:"")+`<input type="search" placeholder="🔍 Search materials" value="${esc(S)}" oninput="S=this.value;list()"><div id="list"></div>`;
  list()}
 async function out(){await api("logout",{method:"POST"});me=null;boot()}
 async function boot(){try{me=await api("me");tab="m";show()}catch{$("#who").innerHTML="";$("#nav").innerHTML="";authView(false)}}
+function theme(t){document.documentElement.dataset.theme=t;try{localStorage.t=t}catch{}$("#th").textContent=t=="dark"?"☀️":"🌙"}
+$("#th").onclick=()=>theme(document.documentElement.dataset.theme=="dark"?"light":"dark");
+theme(document.documentElement.dataset.theme||"light");
 boot();
 </script></body></html>

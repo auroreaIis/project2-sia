@@ -23,6 +23,7 @@ SCHEMA = """
 CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY, name TEXT, email TEXT UNIQUE, pw TEXT, role TEXT, created TEXT, last_login TEXT);
 CREATE TABLE IF NOT EXISTS logins(id INTEGER PRIMARY KEY, user_id INT, at TEXT);
 CREATE TABLE IF NOT EXISTS materials(id INTEGER PRIMARY KEY, title TEXT, description TEXT, category TEXT, filename TEXT, stored TEXT, kind TEXT, size INT, created TEXT);
+CREATE TABLE IF NOT EXISTS attachments(id INTEGER PRIMARY KEY, material_id INT, filename TEXT, stored TEXT, kind TEXT, size INT, url TEXT);
 CREATE TABLE IF NOT EXISTS views(id INTEGER PRIMARY KEY, material_id INT, user_id INT, action TEXT, at TEXT);
 """
 
@@ -30,6 +31,7 @@ def init():
     with sqlite3.connect(DB) as c:
         c.execute("PRAGMA journal_mode=WAL")
         c.executescript(SCHEMA)
+        c.execute("INSERT INTO attachments(material_id,filename,stored,kind,size) SELECT id,filename,stored,kind,size FROM materials WHERE stored IS NOT NULL AND id NOT IN (SELECT material_id FROM attachments)")
         if not c.execute("SELECT 1 FROM users WHERE role='admin'").fetchone():
             c.execute("INSERT INTO users(name,email,pw,role,created) VALUES('Admin',?,?,'admin',?)",
                       (os.environ.get("ADMIN_EMAIL", "admin@lms.local").lower(),
@@ -104,51 +106,89 @@ def logout(): session.clear(); return jsonify(ok=True)
 def me():
     return jsonify(dict(q("SELECT id,name,role FROM users WHERE id=?", (session["u"],), True)))
 
+def rm(stored):
+    if stored:
+        try: os.remove(os.path.join(UP, stored))
+        except OSError: pass
+
+def drop(mid):
+    for a in q("SELECT stored FROM attachments WHERE material_id=?", (mid,)): rm(a["stored"])
+    for t in ("attachments", "views"): run(f"DELETE FROM {t} WHERE material_id=?", (mid,))
+    run("DELETE FROM materials WHERE id=?", (mid,))
+
+def add_items(mid):
+    n = 0
+    for f in request.files.getlist("files"):
+        if not f.filename: continue
+        name = secure_filename(f.filename)
+        ext = name.rsplit(".", 1)[-1].lower() if "." in name else ""
+        kind = kind_of(ext)
+        if not kind: raise ValueError(f"Unsupported file type: {f.filename}")
+        stored = uuid.uuid4().hex + "." + ext
+        path = os.path.join(UP, stored)
+        f.save(path)
+        run("INSERT INTO attachments(material_id,filename,stored,kind,size) VALUES(?,?,?,?,?)", (mid, name, stored, kind, os.path.getsize(path)))
+        n += 1
+    for line in request.form.get("links", "").splitlines():
+        line = line.strip()
+        if not line: continue
+        label, _, url = line.partition("|") if "|" in line else ("", "", line)
+        url, label = url.strip(), label.strip()
+        if not url.lower().startswith(("http://", "https://")): raise ValueError("Links must start with http:// or https://")
+        run("INSERT INTO attachments(material_id,filename,kind,url) VALUES(?,?,'link',?)", (mid, (label or url)[:120], url[:1000]))
+        n += 1
+    return n
+
 @app.get("/api/materials")
 @need()
 def materials():
-    return jsonify([dict(r) for r in q("""SELECT id,title,description,category,filename,kind,size,created,
+    ms = [dict(r) for r in q("""SELECT id,title,description,category,created,
         (SELECT COUNT(*) FROM views v WHERE v.material_id=m.id AND v.action='open') opened,
         (SELECT COUNT(*) FROM views v WHERE v.material_id=m.id AND v.action='download') downloads
-        FROM materials m ORDER BY category COLLATE NOCASE, id DESC""")])
+        FROM materials m ORDER BY category COLLATE NOCASE, id DESC""")]
+    items = {}
+    for a in q("SELECT id,material_id,filename,kind,size,url FROM attachments ORDER BY id"):
+        items.setdefault(a["material_id"], []).append(dict(a))
+    for m in ms: m["items"] = items.get(m["id"], [])
+    return jsonify(ms)
 
 @app.post("/api/materials")
 @need("admin")
 def upload():
-    f = request.files.get("file")
-    if not f or not f.filename: raise ValueError("Choose a file")
-    name = secure_filename(f.filename)
-    ext = name.rsplit(".", 1)[-1].lower() if "." in name else ""
-    kind = kind_of(ext)
-    if not kind: raise ValueError("This file type is not supported")
-    stored = uuid.uuid4().hex + "." + ext
-    path = os.path.join(UP, stored)
-    f.save(path)
     s = request.form
-    run("INSERT INTO materials(title,description,category,filename,stored,kind,size,created) VALUES(?,?,?,?,?,?,?,?)",
-        (s.get("title", "").strip() or name, s.get("description", "").strip()[:2000], (s.get("category", "").strip() or "General")[:60],
-         name, stored, kind, os.path.getsize(path), now()))
+    first = next((f.filename for f in request.files.getlist("files") if f.filename), "Untitled")
+    mid = run("INSERT INTO materials(title,description,category,created) VALUES(?,?,?,?)",
+              ((s.get("title", "").strip() or first)[:200], s.get("description", "").strip()[:2000], (s.get("category", "").strip() or "General")[:60], now()))
+    try:
+        if not add_items(mid): raise ValueError("Add at least one file or link")
+    except Exception:
+        drop(mid); raise
     return jsonify(ok=True)
 
 @app.patch("/api/materials/<int:mid>")
 @need("admin")
 def edit(mid):
-    d = request.get_json(force=True)
-    t = (d.get("title") or "").strip()
+    s = request.form
+    t = s.get("title", "").strip()
     if not t: raise ValueError("Title is required")
-    run("UPDATE materials SET title=?,description=?,category=? WHERE id=?",
-        (t, (d.get("description") or "").strip()[:2000], (d.get("category") or "General").strip()[:60], mid))
+    run("UPDATE materials SET title=?,description=?,category=? WHERE id=?", (t[:200], s.get("description", "").strip()[:2000], (s.get("category", "").strip() or "General")[:60], mid))
+    add_items(mid)
     return jsonify(ok=True)
 
 @app.delete("/api/materials/<int:mid>")
 @need("admin")
 def delete(mid):
-    m = q("SELECT stored FROM materials WHERE id=?", (mid,), True)
-    if not m: abort(404)
-    try: os.remove(os.path.join(UP, m["stored"]))
-    except OSError: pass
-    run("DELETE FROM views WHERE material_id=?", (mid,))
-    run("DELETE FROM materials WHERE id=?", (mid,))
+    if not q("SELECT 1 FROM materials WHERE id=?", (mid,), True): abort(404)
+    drop(mid)
+    return jsonify(ok=True)
+
+@app.delete("/api/attachments/<int:aid>")
+@need("admin")
+def del_item(aid):
+    a = q("SELECT stored FROM attachments WHERE id=?", (aid,), True)
+    if not a: abort(404)
+    rm(a["stored"])
+    run("DELETE FROM attachments WHERE id=?", (aid,))
     return jsonify(ok=True)
 
 @app.post("/api/materials/<int:mid>/view")
@@ -157,15 +197,15 @@ def view(mid):
     run("INSERT INTO views(material_id,user_id,action,at) VALUES(?,?,'open',?)", (mid, session["u"], now()))
     return jsonify(ok=True)
 
-@app.get("/files/<int:mid>")
+@app.get("/files/<int:aid>")
 @need()
-def files(mid):
-    m = q("SELECT filename,stored FROM materials WHERE id=?", (mid,), True)
-    if not m: abort(404)
+def files(aid):
+    a = q("SELECT material_id,filename,stored FROM attachments WHERE id=?", (aid,), True)
+    if not a or not a["stored"]: abort(404)
     dl = request.args.get("dl") == "1"
     if dl and session["r"] == "student":
-        run("INSERT INTO views(material_id,user_id,action,at) VALUES(?,?,'download',?)", (mid, session["u"], now()))
-    return send_from_directory(UP, m["stored"], as_attachment=dl, download_name=m["filename"])
+        run("INSERT INTO views(material_id,user_id,action,at) VALUES(?,?,'download',?)", (a["material_id"], session["u"], now()))
+    return send_from_directory(UP, a["stored"], as_attachment=dl, download_name=a["filename"])
 
 @app.get("/api/admin/students")
 @need("admin")
