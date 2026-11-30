@@ -1,8 +1,8 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>Lumen LMS</title><script>try{document.documentElement.dataset.theme=localStorage.t||(matchMedia("(prefers-color-scheme:dark)").matches?"dark":"light")}catch{}</script>
 <style>
-:root,[data-theme=light]{color-scheme:light;--bg:#f2f6f8;--card:#fff;--tx:#12222b;--mut:#587079;--pri:#0b7a72;--bd:#d5e0e5;--ok:#15803d;--bad:#b91c1c;--acc:#d97706}
-[data-theme=dark]{color-scheme:dark;--bg:#0a121a;--card:#121d28;--tx:#e6eef3;--mut:#8ea4b0;--pri:#2dd4bf;--bd:#223341;--ok:#4ade80;--bad:#f87171;--acc:#fbbf24}
+:root,[data-theme=light]{color-scheme:light;--bg:#f3f0e8;--card:#faf8f3;--tx:#2a2a27;--mut:#6e6c65;--pri:#0f766e;--bd:#dcd8cc;--gr:#e9e6dc;--ok:#15803d;--bad:#b91c1c;--acc:#b45309}
+[data-theme=dark]{color-scheme:dark;--bg:#1a1a1b;--card:#242425;--tx:#e9e9e7;--mut:#a0a09c;--pri:#4fb3a9;--bd:#3a3a3c;--gr:#2e2e30;--ok:#4ade80;--bad:#f87171;--acc:#e0a93b}
 *{box-sizing:border-box}body{margin:0;font:15px/1.5 system-ui,-apple-system,Segoe UI,sans-serif;background:var(--bg);color:var(--tx)}
 header{display:flex;align-items:center;justify-content:space-between;padding:10px 16px;background:var(--card);border-bottom:1px solid var(--bd);position:sticky;top:0;z-index:5}
 main{max-width:860px;margin:0 auto;padding:16px 16px 100px}
@@ -38,14 +38,49 @@ body{overflow-x:hidden}.body{min-width:0}.pv{max-width:100%}
 .pv iframe{width:100%;height:60vh;max-height:620px}.pv a{display:inline-block;margin:2px 0 8px;font-size:14px}
 @media(max-width:719px){main{padding:12px 10px 90px}.pv video{max-height:36vh}.pv iframe{height:50vh}.pv img{max-height:40vh}}
 @media(max-width:480px){.nm{display:none}}
+.i{vertical-align:-3px;flex:none}.chip{background:var(--gr);display:inline-flex;align-items:center;gap:4px}
+.btn,button.p{display:flex;align-items:center;justify-content:center;gap:8px}.btn span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.item .btn{background:var(--gr);color:var(--tx);border:1px solid var(--bd);justify-content:flex-start}
+.out,.del{display:inline-flex;align-items:center;gap:6px}#th{display:inline-flex;align-items:center;justify-content:center}
+#who{display:flex;align-items:center;gap:6px}.brand{display:flex;align-items:center;gap:6px}.brand i{display:flex}
+nav button b{display:flex;justify-content:center;margin-bottom:2px}summary .t{display:flex;align-items:center;gap:8px}summary .arr{display:flex}
+details.row>summary:hover{background:var(--gr);border-radius:10px}h2 .i,h3 .i{margin-right:4px}
+.pi{margin-bottom:16px}.pi:last-child{margin-bottom:0}.pv a{margin:6px 0 0}
+.sbox{position:relative}.sbox .i{position:absolute;left:12px;top:15px;color:var(--mut)}.sbox input{padding-left:38px}
 </style></head><body>
-<header><div class="l"><button id="th" aria-label="Switch light or dark mode" title="Switch light or dark mode"></button><span class="brand"><i>✦</i> Lumen</span></div><span id="who"></span></header>
+<header><div class="l"><button id="th" aria-label="Switch light or dark mode" title="Switch light or dark mode"></button><span class="brand"><i id="lg"></i> Lumen</span></div><span id="who"></span></header>
 <main id="app"></main><nav id="nav"></nav><div id="toast"></div>
 <script>
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const fmt=d=>d?new Date(d).toLocaleString([],{dateStyle:"medium",timeStyle:"short"}):"—";
-const KI={video:"🎬",image:"🖼️",audio:"🎧",pdf:"📕",file:"📎",link:"🔗"};
+/* Icons: Feather (feathericons.com), MIT License */
+const KI={video:"film",image:"image",audio:"headphones",pdf:"file-text",file:"file",link:"link"};
+const IC={"film":'<rect x="2" y="2" width="20" height="20" rx="2.18"/><path d="M7 2v20M17 2v20M2 12h20M2 7h5M2 17h5M17 17h5M17 7h5"/>',
+"image":'<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/>',
+"headphones":'<path d="M3 18v-6a9 9 0 0 1 18 0v6"/><path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z"/>',
+"file-text":'<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M16 13H8M16 17H8M10 9H8"/>',
+"file":'<path d="M13 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M13 2v7h7"/>',
+"link":'<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>',
+"book":'<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>',
+"book-open":'<path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/>',
+"users":'<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>',
+"user":'<path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>',
+"shield":'<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>',
+"log-out":'<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/>',
+"sun":'<circle cx="12" cy="12" r="5"/><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/>',
+"moon":'<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>',
+"download":'<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/>',
+"upload":'<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"/>',
+"eye":'<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>',
+"trash-2":'<path d="M3 6h18M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6M10 11v6M14 11v6M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/>',
+"x":'<path d="M18 6L6 18M6 6l12 12"/>',"chevron-right":'<path d="M9 18l6-6-6-6"/>',
+"search":'<circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/>',
+"folder":'<path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>',
+"clock":'<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
+"external-link":'<path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6M15 3h6v6M10 14L21 3"/>',
+"inbox":'<path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11L2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/>'};
+const ic=(n,s=18)=>`<svg class="i" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${IC[n]}</svg>`;
 const sz=n=>n>=1e6?(n/1e6).toFixed(1)+" MB":Math.max(1,Math.round(n/1e3))+" KB";
 let me=null,tab="m",M=[],S="";
 function toast(m){const t=$("#toast");t.textContent=m;t.style.display="block";setTimeout(()=>t.style.display="none",3200)}
@@ -55,43 +90,44 @@ async function api(p,o={}){
  if(!r.ok)throw new Error(d.error||"Something went wrong");return d}
 const ext=n=>n.split(".").pop();
 function mRow(m){const adm=me.role=="admin",it=m.items,f=it[0];
- let b=`<p>${esc(m.description)}</p><div class="pv" id="pv${m.id}"></div>`+it.map(i=>`<div class="item">`+(i.kind=="link"?`<a class="btn" href="${esc(i.url)}" target="_blank" rel="noopener noreferrer">🔗 ${esc(i.filename)}</a>`:`<a class="btn" href="/files/${i.id}?dl=1">⬇️ ${esc(i.filename)} (${sz(i.size)})</a>`)+(adm?`<button class="del" title="Remove" onclick="del('attachments',${i.id})">✖</button>`:"")+`</div>`).join("");
- if(adm)b+=`<div class="meta"><span class="chip">👁 ${m.opened} opened</span><span class="chip">⬇️ ${m.downloads} downloaded</span></div><hr><form onsubmit="return edit(event,${m.id})"><label>Title</label><input name="title" value="${esc(m.title)}" required><label>Category</label><input name="category" value="${esc(m.category)}"><label>Description</label><textarea name="description" rows="2">${esc(m.description)}</textarea><label>➕ Add files</label><input type="file" name="files" multiple><label>🔗 Add links (one per line)</label><textarea name="links" rows="2"></textarea><button class="p">Save changes</button></form><p style="margin-top:12px"><button class="del" onclick="del('materials',${m.id})">🗑️ Delete material</button></p>`;
- return `<details class="row" ontoggle="opened(this,${m.id})"><summary><span class="t">${KI[f?f.kind:""]||"📚"} ${esc(m.title)}</span><span class="d">${it.length>1?it.length+" items":f?(f.kind=="link"?"link":esc(ext(f.filename))):""}</span><span class="arr">›</span></summary><div class="body">${b}</div></details>`}
+ let b=`<p>${esc(m.description)}</p><div class="pv" id="pv${m.id}"></div>`+it.map(i=>`<div class="item">`+(i.kind=="link"?`<a class="btn" href="${esc(i.url)}" target="_blank" rel="noopener noreferrer">${ic("link")}<span>${esc(i.filename)}</span></a>`:`<a class="btn" href="/files/${i.id}?dl=1">${ic("download")}<span>${esc(i.filename)} (${sz(i.size)})</span></a>`)+(adm?`<button class="del" title="Remove" aria-label="Remove" onclick="del('attachments',${i.id})">${ic("x",16)}</button>`:"")+`</div>`).join("");
+ if(adm)b+=`<div class="meta"><span class="chip">${ic("eye",14)} ${m.opened} opened</span><span class="chip">${ic("download",14)} ${m.downloads} downloaded</span></div><hr><form onsubmit="return edit(event,${m.id})"><label>Title</label><input name="title" value="${esc(m.title)}" required><label>Category</label><input name="category" value="${esc(m.category)}"><label>Description</label><textarea name="description" rows="2">${esc(m.description)}</textarea><label>Add files</label><input type="file" name="files" multiple><label>Add links (one per line)</label><textarea name="links" rows="2"></textarea><button class="p">Save changes</button></form><p style="margin-top:12px"><button class="del" onclick="del('materials',${m.id})">${ic("trash-2",16)} Delete material</button></p>`;
+ return `<details class="row" ontoggle="opened(this,${m.id})"><summary><span class="t">${ic(KI[f?f.kind:""]||"book",20)}<span>${esc(m.title)}</span></span><span class="d">${it.length>1?it.length+" items":f?(f.kind=="link"?"link":esc(ext(f.filename))):""}</span><span class="arr">${ic("chevron-right",20)}</span></summary><div class="body">${b}</div></details>`}
 function opened(d,id){const p=$("#pv"+id);
  if(!d.open){p.innerHTML="";delete p.dataset.on;return}
  if(p.dataset.on)return;p.dataset.on=1;
  const m=M.find(x=>x.id==id);
- p.innerHTML=m.items.map(i=>{const u="/files/"+i.id;return i.kind=="video"?`<video src="${u}" controls playsinline preload="metadata"></video>`:i.kind=="image"?`<img src="${u}" alt="">`:i.kind=="audio"?`<audio src="${u}" controls></audio>`:i.kind=="pdf"?`<iframe src="${u}" title="${esc(i.filename)}"></iframe><a href="${u}" target="_blank" rel="noopener">↗ Open full screen</a>`:""}).join("");
+ p.innerHTML=m.items.map(i=>{const u="/files/"+i.id,x=i.kind=="video"?`<video src="${u}" controls playsinline preload="metadata"></video>`:i.kind=="image"?`<img src="${u}" alt="">`:i.kind=="audio"?`<audio src="${u}" controls></audio>`:i.kind=="pdf"?`<iframe src="${u}" title="${esc(i.filename)}"></iframe><a href="${u}" target="_blank" rel="noopener">${ic("external-link",14)} Open full screen</a>`:"";return x?`<div class="pi">${x}</div>`:""}).join("");
  if(me.role=="student")api(`materials/${id}/view`,{method:"POST"}).catch(()=>{})}
 function list(){const s=S.toLowerCase(),v=M.filter(m=>(m.title+m.category+m.items.map(i=>i.filename).join(" ")).toLowerCase().includes(s));let c=null,h="";
- v.forEach(m=>{if(m.category!==c){c=m.category;h+=`<h3 class="cat">📁 ${esc(c)}</h3>`}h+=mRow(m)});
- $("#list").innerHTML=h||`<p>${M.length?"No matches.":me.role=="admin"?"Nothing uploaded yet. Add your first material above.":"📭 No materials yet. New uploads will appear here."}</p>`}
+ v.forEach(m=>{if(m.category!==c){c=m.category;h+=`<h3 class="cat">${ic("folder",16)} ${esc(c)}</h3>`}h+=mRow(m)});
+ $("#list").innerHTML=h||`<p>${M.length?"No matches.":me.role=="admin"?"Nothing uploaded yet. Add your first material above.":ic("inbox")+" No materials yet. New uploads will appear here."}</p>`}
 function upload(e){e.preventDefault();const f=e.target,b=f.querySelector("button.p"),bar=f.querySelector("progress"),x=new XMLHttpRequest();
  const fail=m=>{toast(m);b.disabled=false;b.textContent="Upload"};
  x.open("POST","/api/materials");
  x.upload.onprogress=v=>{bar.hidden=false;bar.value=v.loaded/v.total*100;b.textContent=`Uploading ${Math.round(bar.value)}%`};
- x.onload=()=>{let d={};try{d=JSON.parse(x.responseText)}catch{}x.status<300?(toast("Uploaded ✅"),show()):fail(d.error||"Upload failed")};
+ x.onload=()=>{let d={};try{d=JSON.parse(x.responseText)}catch{}x.status<300?(toast("Uploaded"),show()):fail(d.error||"Upload failed")};
  x.onerror=()=>fail("Upload failed. Check your connection.");
  b.disabled=true;x.send(new FormData(f));return false}
-async function edit(e,id){e.preventDefault();try{await api("materials/"+id,{method:"PATCH",body:new FormData(e.target)});toast("Saved ✅");show()}catch(x){toast(x.message)}return false}
+async function edit(e,id){e.preventDefault();try{await api("materials/"+id,{method:"PATCH",body:new FormData(e.target)});toast("Saved");show()}catch(x){toast(x.message)}return false}
 async function del(kind,id){if(!confirm({users:"Delete this student and their activity history?",attachments:"Remove this file or link from the material?"}[kind]||"Delete this material? It is removed for all students and can't be undone."))return;
- try{await api(`${kind}/${id}`,{method:"DELETE"});toast("Deleted 🗑️")}catch(x){toast(x.message)}show()}
-function authView(reg){$("#app").innerHTML=`<div class="auth card"><h2>✦ ${reg?"Create student account":"Log in"}</h2><form onsubmit="return auth(event,${reg})">${reg?'<label>Full name</label><input name="name" required>':''}<label>Email</label><input name="email" type="email" required><label>Password</label><input name="password" type="password" minlength="6" required><button class="p">${reg?"Register":"Log in"}</button></form><p><a href="#" onclick="authView(${!reg});return false">${reg?"Already registered? Log in":"New student? Register"}</a></p></div>`}
+ try{await api(`${kind}/${id}`,{method:"DELETE"});toast("Deleted")}catch(x){toast(x.message)}show()}
+function authView(reg){$("#app").innerHTML=`<div class="auth card"><h2>${ic("book-open",22)} ${reg?"Create student account":"Log in"}</h2><form onsubmit="return auth(event,${reg})">${reg?'<label>Full name</label><input name="name" required>':''}<label>Email</label><input name="email" type="email" required><label>Password</label><input name="password" type="password" minlength="6" required><button class="p">${reg?"Register":"Log in"}</button></form><p><a href="#" onclick="authView(${!reg});return false">${reg?"Already registered? Log in":"New student? Register"}</a></p></div>`}
 async function auth(e,reg){e.preventDefault();try{me=await api(reg?"register":"login",{method:"POST",body:Object.fromEntries(new FormData(e.target))});tab="m";show()}catch(x){toast(x.message)}return false}
 async function show(){
- $("#who").innerHTML=`${me.role=="admin"?"🛡️":"👤"} <span class="nm">${esc(me.name)}</span><button class="out" onclick="out()">🚪 Log out</button>`;
+ $("#who").innerHTML=`${ic(me.role=="admin"?"shield":"user")} <span class="nm">${esc(me.name)}</span><button class="out" onclick="out()">${ic("log-out",16)} Log out</button>`;
  const adm=me.role=="admin",el=$("#app");
- $("#nav").innerHTML=adm?[["m","📚","Materials"],["u","👥","Students"]].map(([k,i,t])=>`<button class="${tab==k?"on":""}" onclick="tab='${k}';show()"><b>${i}</b>${t}</button>`).join(""):"";
+ $("#nav").innerHTML=adm?[["m","book","Materials"],["u","users","Students"]].map(([k,i,t])=>`<button class="${tab==k?"on":""}" onclick="tab='${k}';show()"><b>${ic(i,22)}</b>${t}</button>`).join(""):"";
  if(adm&&tab=="u"){const d=await api("admin/students");
-  el.innerHTML=`<h2>👥 Students</h2><div class="card scroll"><table><tr><th>Name<th>Email<th>Last login<th>Logins<th>Activity<th></tr>${d.students.map(s=>`<tr><td>${esc(s.name)}<td>${esc(s.email)}<td>${fmt(s.last_login)}<td>${s.logins}<td>${s.activity}<td><button class="del" onclick="del('users',${s.id})">🗑️</button>`).join("")}</table></div><h3>🕘 Recent logins</h3><div class="card">${d.logins.map(l=>`<div>${esc(l.name)}: ${fmt(l.at)}</div>`).join("")||"No logins yet."}</div>`;return}
+  el.innerHTML=`<h2>${ic("users",20)} Students</h2><div class="card scroll"><table><tr><th>Name<th>Email<th>Last login<th>Logins<th>Activity<th></tr>${d.students.map(s=>`<tr><td>${esc(s.name)}<td>${esc(s.email)}<td>${fmt(s.last_login)}<td>${s.logins}<td>${s.activity}<td><button class="del" title="Delete student" aria-label="Delete student" onclick="del('users',${s.id})">${ic("trash-2",16)}</button>`).join("")}</table></div><h3>${ic("clock")} Recent logins</h3><div class="card">${d.logins.map(l=>`<div>${esc(l.name)}: ${fmt(l.at)}</div>`).join("")||"No logins yet."}</div>`;return}
  M=await api("materials");const cats=[...new Set(M.map(m=>m.category))];
- el.innerHTML=(adm?`<details class="row"><summary><span class="t">⬆️ Upload material</span><span class="arr">›</span></summary><div class="body"><form onsubmit="return upload(event)"><label>Files (video, PPT, PDF, image, audio…)</label><input type="file" name="files" multiple><label>Title</label><input name="title" placeholder="Defaults to the file name"><label>Category</label><input name="category" list="cats" placeholder="e.g. Week 1"><datalist id="cats">${cats.map(c=>`<option value="${esc(c)}">`).join("")}</datalist><label>Description</label><textarea name="description" rows="2"></textarea><label>🔗 Links (one per line, or Label | https://…)</label><textarea name="links" rows="2" placeholder="Quiz | https://example.com/quiz"></textarea><progress max="100" value="0" hidden style="width:100%;margin-bottom:8px"></progress><button class="p">Upload</button></form></div></details>`:"")+`<input type="search" placeholder="🔍 Search materials" value="${esc(S)}" oninput="S=this.value;list()"><div id="list"></div>`;
+ el.innerHTML=(adm?`<details class="row"><summary><span class="t">${ic("upload",20)}<span>Upload material</span></span><span class="arr">${ic("chevron-right",20)}</span></summary><div class="body"><form onsubmit="return upload(event)"><label>Files (video, PPT, PDF, image, audio…)</label><input type="file" name="files" multiple><label>Title</label><input name="title" placeholder="Defaults to the file name"><label>Category</label><input name="category" list="cats" placeholder="e.g. Week 1"><datalist id="cats">${cats.map(c=>`<option value="${esc(c)}">`).join("")}</datalist><label>Description</label><textarea name="description" rows="2"></textarea><label>Links (one per line, or Label | https://…)</label><textarea name="links" rows="2" placeholder="Quiz | https://example.com/quiz"></textarea><progress max="100" value="0" hidden style="width:100%;margin-bottom:8px"></progress><button class="p">Upload</button></form></div></details>`:"")+`<div class="sbox">${ic("search")}<input type="search" placeholder="Search materials" aria-label="Search materials" value="${esc(S)}" oninput="S=this.value;list()"></div><div id="list"></div>`;
  list()}
 async function out(){await api("logout",{method:"POST"});me=null;boot()}
 async function boot(){try{me=await api("me");tab="m";show()}catch{$("#who").innerHTML="";$("#nav").innerHTML="";authView(false)}}
-function theme(t){document.documentElement.dataset.theme=t;try{localStorage.t=t}catch{}$("#th").textContent=t=="dark"?"☀️":"🌙"}
+function theme(t){document.documentElement.dataset.theme=t;try{localStorage.t=t}catch{}$("#th").innerHTML=ic(t=="dark"?"sun":"moon")}
 $("#th").onclick=()=>theme(document.documentElement.dataset.theme=="dark"?"light":"dark");
+$("#lg").innerHTML=ic("book-open",22);
 theme(document.documentElement.dataset.theme||"light");
 boot();
 </script></body></html>
